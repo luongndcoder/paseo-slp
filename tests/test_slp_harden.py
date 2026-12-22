@@ -332,7 +332,7 @@ class AntigravityEnvTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.json"
             path.write_text(json.dumps(cfg))
-            providers = {"antigravity": {"command": ["agy", "--agent", "slp-agy-builder"], "paseoTools": {"enabled": False},
+            providers = {"antigravity": {"command": ["agy", "acp", "--agent", "slp-agy-builder"], "paseoTools": {"enabled": False},
                                          "env": gpb.with_push_block({})}}  # fmt: skip
             with mock.patch.object(build, "CONFIG", path):
                 _, new, _ = build.merged_config(providers)
@@ -340,7 +340,7 @@ class AntigravityEnvTests(unittest.TestCase):
                 _, again, _ = build.merged_config(providers)
         live = json.loads(new)["agents"]["providers"]
         agy = live["antigravity"]
-        self.assertEqual(agy["command"], ["agy", "--agent", "slp-agy-builder"])
+        self.assertEqual(agy["command"], ["agy", "acp", "--agent", "slp-agy-builder"])
         self.assertEqual(agy["extra"], {"keep": True})
         self.assertEqual(agy["env"]["FOO"], "bar")
         self.assertEqual(agy["env"]["GIT_CONFIG_COUNT"], "9")

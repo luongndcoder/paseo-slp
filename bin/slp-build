@@ -320,10 +320,10 @@ AGY_AGENTS_DIR = Path.home() / ".gemini" / "config" / "agents"
 # WHY: Paseo cannot derive a slp-* provider from the antigravity plugin provider (`extends: "antigravity"` is a
 # fatal config error), so the only way to put the SLP agent in front of Antigravity agents is to override the
 # built-in plugin provider key itself (an entry without `extends` is an override; verified on a throw-away
-# 0.11.2 daemon: spawned argv = `agy --agent slp-agy-builder <paseo flags>`). Accepted by the coordinator:
-# EVERY Antigravity agent started via Paseo becomes the SLP builder. This is the ONLY non-slp key slp-build
-# writes, and only its command / paseoTools / label / env fields are merged (anything else under the key is kept;
-# env is merged key by key, GIT_CONFIG_* pairs through slp_git_push_block).
+# 0.22 daemon spawns Antigravity ACP, so override argv is `agy acp --agent slp-agy-builder <paseo flags>`).
+# Accepted by the coordinator: EVERY Antigravity agent started via Paseo becomes the SLP builder. This is the ONLY
+# non-slp key slp-build writes, and only its command / paseoTools / label / env fields are merged (anything else
+# under the key is kept; env is merged key by key, GIT_CONFIG_* pairs through slp_git_push_block).
 PLAIN_OVERRIDE_KEYS = {"antigravity"}
 OVERRIDE_FIELDS = ("command", "paseoTools", "label", "env")
 
@@ -398,7 +398,7 @@ def generate() -> dict[str, dict[str, Any]]:
         elif fam == "antigravity":
             antigravity_agent(policy)
             provider = {
-                "command": ["agy", "--agent", policy["agent_name"]],
+                "command": ["agy", "acp", "--agent", policy["agent_name"]],
                 "paseoTools": paseo_tools(policy),
             }
             if policy.get("override_label"):
