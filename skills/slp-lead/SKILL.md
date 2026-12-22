@@ -59,6 +59,10 @@ Say so to the user and recommend chatting directly with ONE builder profile: `sl
    dir name). Missing -> every check says `unconfigured` and no slice can pass. Say this to your escalation owner EARLY
    (Procedure 8): they must add the repo config (copy `repos/TEMPLATE.yaml`); you cannot, do not fake a pass.
 
+**Handoff source:** `.slp/` artifacts are canonical; a Peer's final message is a one-line pointer, so read
+`result.json` / `review.<N>.json` instead of the notification body. Sole exception: `slp-checker-deepseek` cannot
+write files, so it returns ONE compact review JSON that you save yourself.
+
 ## 3. Slicing and briefs
 1. Read the code first (Read/Grep) for the scope paths. Split into slices of <= ~8 files each. One writer per file set.
 2. Sequential by default. Make slices parallel only if their `files` sets are provably disjoint AND neither needs the

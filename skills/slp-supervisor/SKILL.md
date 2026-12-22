@@ -73,8 +73,8 @@ workstreams must not overlap; if they share a contract (API, schema, Kafka), say
   scope source of truth and must update the workstream text accordingly.
 
 ## 6. Accept or reject `report.md`
-Read `<worktree>/.slp/report.md` only (<= 30 lines); the Lead's last message gives the worktree path
-(or `git worktree list` output it quotes). Read-only; you cannot run slp-validate, so check by eye:
+Read `<worktree>/.slp/report.md` only (<= 30 lines) — it is the handoff source of truth; a Lead's final
+message is only a pointer giving the worktree path (or `git worktree list` output it quotes). Read-only; you cannot run slp-validate, so check by eye:
 1. Front-matter present with `status`, `slices[{id,verdict,rounds}]`, `acceptance[{item,done}]`, `open_questions`,
    `hard_gates_hit`, `deferred_minor`, `metrics` (with `metrics.reviews`). Missing file or fields: the Lead is not finished; `send_agent_prompt`
    "deliver report.md".

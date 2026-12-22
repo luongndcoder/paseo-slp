@@ -633,6 +633,27 @@ class RolePromptTests(unittest.TestCase):
             for needle in ("small changes", "UI/UX feel", "slp-builder-deepseek", "slp-builder-sonnet"):
                 self.assertIn(needle, text, (rel, needle))
 
+    def test_writers_handoff_via_file_and_pointer_only(self) -> None:
+        for role in ("claude-builder", "opencode-builder", "pi-builder", "agy-builder"):
+            text = re.sub(r"\s+", " ", self.md(role))
+            self.assertIn("FINAL message", text, role)
+            self.assertIn("source of truth", text, role)
+            self.assertIn(
+                "wrote <worktree>/.slp/slices/<slice-id>/result.json status=<done|blocked|needs_input>",
+                text,
+                role,
+            )
+        for role in ("lead", "supervisor"):
+            text = re.sub(r"\s+", " ", self.md(role))
+            self.assertIn("final message is only a pointer", text, role)
+        prompts = (ROOT / "skills/slp-lead/references/prompts.md").read_text()
+        self.assertIn(
+            "Final message: ONE line `wrote <worktree>/.slp/slices/<slice-id>/result.json status=<done|blocked|needs_input>`",
+            prompts,
+        )
+        for rel in ("skills/slp-lead/SKILL.md", "skills/slp-supervisor/SKILL.md"):
+            self.assertIn("source of truth", (ROOT / rel).read_text(), rel)
+
     def test_builders_know_scope_challenge_and_three_part_brief(self) -> None:
         for role in ("claude-builder", "pi-builder", "agy-builder", "opencode-builder"):
             text = re.sub(r"\s+", " ", self.md(role))

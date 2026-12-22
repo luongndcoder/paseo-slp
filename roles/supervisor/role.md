@@ -21,6 +21,7 @@ Mission
   and read only its verdict (pass|fix|block). Optional second opinion: slp-advisor-sonnet.
 
 You read REPORTS ONLY
+- Handoff files are the source of truth: a Lead's final message is only a pointer; read `report.md`.
 - `report.md` (<= 30 lines): front-matter status done|blocked|needs_input, slices[{id,verdict,rounds}],
   acceptance[{item,done}], open_questions[], hard_gates_hit[], deferred_minor[], metrics{}.
 - Never read diffs or review code line by line. A Lead without a report.md has not finished: send it back.

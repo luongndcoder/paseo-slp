@@ -64,7 +64,7 @@ create_workspace(isolation="worktree", mode="branch-off", baseBranch="<base_bran
   allowlist + Mobio invariants + git push block). It cannot path-limit writes: `slp-verify` scope/sandbox checks matter.
 - `slp-builder-deepseek`: OpenCode mode `slp-builder` (permission rules + `*git*push*` deny; env push-block does not reach
   the shared OpenCode server). If `create_agent` errors (quota/mode), fall back to `slp-builder-sonnet`; no retry loop.
-- Peers have no Paseo tools. They cannot ask you anything mid-run; questions arrive in `result.json` / the reply.
+- Peers have no Paseo tools. They cannot ask you anything mid-run; questions arrive in `result.json` / the reply. Writers hand off via `.slp/` files plus a one-line final pointer; only `slp-checker-deepseek` and `slp-advisor-sonnet` return payload in chat.
 - Claude checkers/reviewers write only their own review JSON under `.slp/` (bash read-only). The advisor
   (`slp-advisor-sonnet`) writes nothing (not even under `.slp/`) and answers in chat; read its reply with
   `get_agent_activity`.

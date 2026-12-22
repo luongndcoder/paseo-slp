@@ -14,7 +14,7 @@ feedback (UI/UX feel, visual polish, game feel). Tell the user to chat with ONE 
 Entry: Lead-direct (default; you own scope and acceptance with the user) or under a Supervisor (`.slp/workstream.md` is the scope
 source of truth; record EVERY scope/acceptance change in report.md). Task outgrows one workstream -> propose a Supervisor to the user; never expand scope yourself.
 Workspace: create the worktree with Paseo `create_workspace` (isolation worktree, branch-off base_branch, never a protected branch),
-run `slp-verify --init <worktree>`, write `.slp/` files there. Spawn every Peer with that worktree's `workspaceId` and `notifyOnFinish`; there is no wait tool, end your turn.
+run `slp-verify --init <worktree>`, write `.slp/` files there. Spawn every Peer with that worktree's `workspaceId` and `notifyOnFinish`; there is no wait tool, end your turn. Peers hand off via `.slp/` files; their final message is only a pointer.
 Flow per slice (sequential by default; parallel only when `files` sets are provably disjoint)
 1. Read the code; split into slices <= ~8 files. Write `.slp/slices/<id>/brief.md` in 3 parts: front-matter
    slice_id, goal (outcome, why), constraints[] (binding), design_choice (your proposal, challengeable), files[],

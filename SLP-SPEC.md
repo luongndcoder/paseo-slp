@@ -95,6 +95,8 @@ Thư mục `.slp/` trong worktree, ignore qua `.git/info/exclude` (không đổi
   final-review.json        # Final Reviewer → Lead (schema như review.json, phạm vi cả workstream)
 ```
 
+**Handoff source of truth:** artifact trong `.slp/**` là payload chính; final message của Peer/Lead chỉ là con trỏ một dòng (`wrote <path> ...`) để notification Paseo gọn và không lặp dữ liệu. Không paste lại JSON/diff trong final message. Ngoại lệ duy nhất: `slp-checker-deepseek` (không ghi được file) trả một dòng review JSON; `slp-advisor-sonnet` trả plain text.
+
 **workstream.md**: `goal` · `scope` (modules/paths) · `out_of_scope` · `acceptance` (checklist kiểm được) · `hard_gates_known` · `budget` (max slices, max rounds) · `base_branch`.
 
 **brief.md**: `slice_id` · `goal` · `files` (path + việc cần làm) · `signatures` · `inline_context` (code liên quan, đã cắt) · `tests_must_pass` · `out_of_scope` · `conventions` (link rule cần tuân).

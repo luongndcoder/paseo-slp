@@ -1,6 +1,7 @@
 # Prompt templates for Peers (copy, fill the angle brackets)
 
 Peers get their role prompt from the harness; these prompts carry only the task. Use ABSOLUTE paths.
+Artifacts under `.slp/` are the handoff source of truth; a Peer's final message is only a one-line pointer.
 
 ## Builder, round 1
 ```
@@ -11,11 +12,13 @@ Write <worktree>/.slp/slices/<slice-id>/result.json (valid JSON, shape = <SLP_RO
 Tenant isolation: never drop or weaken a merchant_id filter. Hard gate or ambiguity: stop, status blocked or
 needs_input, explain in result.json; do not guess. The brief's design_choice is a proposal: if evidence shows it is
 wrong, add scope_challenge {premise, evidence, proposal} to result.json instead of silently deviating.
+Final message: ONE line `wrote <worktree>/.slp/slices/<slice-id>/result.json status=<done|blocked|needs_input>`; do not paste result.json, diffs or a summary.
 ```
 
 ## Builder, fix round N (same agent: send_agent_prompt; new agent when the tier changes)
 ```
 Round <N> for slice <slice-id>. Fix exactly the items below, nothing else, then commit and rewrite result.json.
+Final message: one line `wrote <worktree>/.slp/slices/<slice-id>/result.json status=<done|blocked|needs_input>`; do not paste JSON or diffs.
 <if a scope_challenge was judged: "Your scope_challenge was accepted/rejected: <reason>; brief updated: <what>">
 <verify checks with status fail, copied from verify.<N-1>.json (name + evidence lines)>
 <OR findings that survived slp-evidence, from review.<N-1>.checked.json: file:line, evidence, fix_hint>
@@ -31,6 +34,7 @@ Verified commit: head_sha <full SHA from verify.<N>.json>; run `git rev-parse HE
 Write your review JSON (schema in your role prompt, incl. head_sha and base_ref) to
 <worktree>/.slp/slices/<slice-id>/review.<N>.json. Evidence = exact line text. No finding is a valid result.
 Builder family: <gemini|deepseek|sonnet>. Risk notes: <tenant/auth/etc, or "none">.
+Final message: one line `wrote <path> verdict=<pass|fix|block> findings=<n>`; do not paste the JSON.
 ```
 
 ## Checker (slp-checker-deepseek, for Sonnet builders): cannot write, replies with the JSON
@@ -57,6 +61,7 @@ Review the whole workstream in worktree <worktree> at HEAD <full SHA> (run `git 
 .slp/slices/*/{brief.md,result.json,review.*.json,verify.*.json}, and the diff `git diff <base_branch>...HEAD`.
 Also re-judge these deferred minor findings: <list or none>. Write the review JSON (slice_id "workstream") to
 <worktree>/.slp/final-review.json.
+Final message: one line `wrote <path> verdict=<pass|fix|block> findings=<n>`; do not paste the JSON.
 ```
 
 ## Advisor (slp-advisor-sonnet, independent second opinion; plain-text reply, <= 40 lines)
@@ -69,7 +74,7 @@ Do not implement or edit anything.
 ```
 
 ## Saving a checker reply
-Always for `slp-checker-deepseek` (it cannot write); for a Claude checker only when its Write was refused (e.g. plan mode). Fetch the reply with
+Only for `slp-checker-deepseek` (it cannot write; the message JSON is the sole exception to file-first handoff); for a Claude checker only when its Write was refused (e.g. plan mode). Fetch the reply with
 `get_agent_activity(agentId, limit=5)`, copy the JSON object verbatim (no edits, no reformatting) into
 `<worktree>/.slp/slices/<slice-id>/review.<N>.json` with Write, then run `slp-evidence`. If the activity output is
 truncated or not valid JSON, `send_agent_prompt` "Resend the review JSON only, complete, compact, no prose" and fetch

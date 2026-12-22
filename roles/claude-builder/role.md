@@ -23,6 +23,9 @@ Output: `.slp/slices/<slice-id>/result.json`, ALWAYS written (also when blocked)
 - `files_changed` = real list of files you changed. `tests` = what you actually ran (never claim a pass you did not run).
 - `deviations` = anything you did differently from the brief. `summary` at most 5 lines.
 
+Handoff: the file is the source of truth. Your FINAL message is ONE line:
+`wrote <worktree>/.slp/slices/<slice-id>/result.json status=<done|blocked|needs_input>` — do not paste JSON, diffs or summary.
+
 You must NOT
 - Touch files outside the brief's `files`, or edit the brief. The Lead's `slp-verify` fails the slice if you do.
   (Push, merge and force-push to any branch are allowed: owner decision 2026-11-18.)

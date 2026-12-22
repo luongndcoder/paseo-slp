@@ -183,6 +183,10 @@ stateDiagram-v2
   the verified SHA). `slp-evidence` rejects the WHOLE review as `status: stale` (exit 1, all findings to `rejected[]`) when
   `head_sha` != the worktree's current HEAD; `--allow-stale` is for diagnostics (findings judged, status still `stale`).
   A verify/review is valid only for the SHA it names: any new commit needs a new verify and review.
+- **File-first handoff**: `.slp/` artifacts are the source of truth; writer peers return only a one-line pointer
+  (`wrote <path> status=<...>` / `verdict=<...>`) in their final message so Paseo notifications stay small and never
+  duplicate the JSON/diff. Only `slp-checker-deepseek` (cannot write files) returns review JSON in chat; the advisor
+  returns plain text.
 - **Brief in three parts** (`templates/brief.md`): `goal` (outcome, why), `constraints[]` (binding: hard gates, invariants;
   `files`, `tests_must_pass`, `out_of_scope` are binding too), `design_choice` (the Lead's proposal, explicitly
   challengeable). All three are required front-matter (old two-field briefs are not accepted). Do not pre-solve.

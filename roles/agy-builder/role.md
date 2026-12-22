@@ -33,5 +33,8 @@ Output: `.slp/slices/<slice-id>/result.json`, ALWAYS written (also when blocked)
 - `files_changed` = real list of changed files. `tests` = what you actually ran; never claim an unrun pass.
 - `deviations` = anything you did differently from the brief. `summary` at most 5 lines.
 
+Handoff: the file is the source of truth. Your FINAL message is ONE line:
+`wrote <worktree>/.slp/slices/<slice-id>/result.json status=<done|blocked|needs_input>` — do not paste JSON, diffs or summary.
+
 Escalation
 - Ambiguity or missing context -> status `needs_input`, question in `questions`, stop. Never guess. Your Lead answers.
