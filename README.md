@@ -480,3 +480,23 @@ inside the allow lists), peer deny lists, the `claude-advisor` role (read-only p
 probe judges, the role.md precedence/size rules, the wording guards (no debate-reward / boss persona lines, scope rule,
 `scope_challenge`, version pin) and the policy `models` copy; `tests/test_slp_metrics.py` covers `bin/slp-metrics`
 (190 tests in total at the time of writing; no network, no Paseo daemon needed).
+
+## Running SLP on Orca
+
+Supervisor and Lead are Orca bots; every Peer is a supervised worker in a terminal. Contracts, `slp-verify`,
+`slp-evidence` and `slp-merge` are the same as on Paseo.
+
+1. `bin/slp-build` (dry run) generates `build/claude/*.settings.json`, which the launcher needs. Do NOT pass `--apply`
+   from a second checkout: it repoints the live Paseo config and skill symlinks to that checkout.
+2. In Orca create the bots `SLP Lead` and `SLP Supervisor` (agent Claude, Opus) and put the output of
+   `bin/slp-orca soul lead` / `bin/slp-orca soul supervisor` in their SOUL.md. Render again after moving this checkout.
+3. Trust each repo once in Claude Code; worktrees inherit it.
+
+`bin/slp-orca dispatch` = harnessed terminal (`bin/slp-orca-agent`) + `orca orchestration worker-start --terminal`.
+Each bot has its own harness: `bin/slp-orca harness <lead|supervisor> [--apply]` writes its skills, rules, hooks,
+policy env and answer style into `~/.orca/bots/slp-<bot>/`. Source for bots and peers: `orca/harness.yaml` (one block per
+role, built from mobio-kit), `orca/styles/`, `orca/bots/skills/`; peers get theirs rebuilt at every start. Run it again after
+editing those or the Mobio rules (the bots hold a copy), installing a global skill, or moving this checkout; new chats pick it up. `bin/slp-orca-sessions` lists
+old Paseo sessions and opens one in Orca.
+Profiles: `orca/profiles.yaml`. Rules that Paseo sent through `daemon.appendSystemPrompt`: `orca/shared-rules.md`.
+Not carried over: zerosub account rotation, opencode-go-pool key rotation, the Pi and Antigravity fallback builders.

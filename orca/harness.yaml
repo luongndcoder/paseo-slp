@@ -1,0 +1,52 @@
+# One harness per SLP role on Orca: persona from mobio-kit (role backend), skills, rules, hooks and answer style.
+#   skills: global (~/.claude/skills) or mobio-kit skills by name; every other global skill is off for the role.
+#           A skill that is not global, or that only the user may start, is copied for the role (bots: slp-<name>,
+#           peers: slp:<name>); the global one stays untouched.
+#   own:    skills written for the role, orca/bots/skills/
+#   rules:  files of ~/.claude/rules-mobio or ~/.claude/rules-ondemand, plus orca/shared-rules.md for everyone
+#   block / warn: mobio-kit checks (~/.claude/hooks/checks); warn = the agent is told, the call goes through
+#   guard:  own hooks: roleless (no peer without a role), dispatch (allowed slp-orca profiles), review-json (validates
+#           a review file right after it is written)
+# 94-mobio-kb-invariants says "KB unreachable: stop and ask the user", so only a bot that talks to the user gets it.
+# Bots: `bin/slp-orca harness <bot> --apply`. Peers: bin/slp-orca-agent builds theirs at every start.
+lead:                      # Tech Lead: plans, dispatches, verifies, integrates
+  skills: [orca-cli, orchestration, be-git, be-troubleshoot, be-flask-route-lookup, be-declare-route, be-changelog-sync, be-jenkins-build]
+  own: [slp-peer-specs]
+  rules: [98-evidence-first, 99-tenant-isolation, 92-backend-discipline, 91-git-flow-discipline]
+  warn: [hard-gate-notice, git-flow-guard]
+  guard: {roleless: true}
+  style: tech-lead
+supervisor:                # Solution Architect (kit persona sa): scope, trade-offs, acceptance
+  skills: [orca-cli, orchestration, be-sa-compass, be-sa-devil, be-sa-blueprint, be-research, be-fact-check, be-doc-summary, be-er-diagram, clarity-qc]
+  own: [slp-workstream-handoff]
+  rules: [98-evidence-first, 99-tenant-isolation, 94-mobio-kb-invariants, 50-output-formatting]
+  guard: {roleless: true, dispatch: [slp-integration-reviewer, slp-advisor-sonnet]}
+  style: architect
+claude-builder:   # Developer
+  skills: [be-git, be-api-docs-sync, be-py-base, be-py-testing, be-fastapi-routing, be-databases, be-kafka-consumer, be-logging-convention, be-isolate-tenant, be-masking-field]
+  rules: [99-tenant-isolation, 92-backend-discipline, 93-be-logging, 50-python-style, 95-be-security-pentest-lessons]
+  block: [secret-in-code, protect-tests]
+  warn: [tenant-filter, pii-masking, compliance-vn, hard-gate-notice]
+  style: builder
+claude-checker:   # Reviewer + security
+  skills: [be-code-review, be-mongodb-schema-verify, be-kafka-sdk-audit]
+  rules: [98-evidence-first, 99-tenant-isolation, 95-be-security-pentest-lessons, 93-be-logging]
+  guard: {review-json: true}
+  style: reviewer
+claude-final-reviewer:     # whole-workstream reviewer
+  skills: [be-code-review]
+  rules: [98-evidence-first, 99-tenant-isolation, 92-backend-discipline]
+  guard: {review-json: true}
+  style: reviewer
+claude-integration-reviewer:   # contracts between workstreams
+  skills: [be-kafka-sdk-audit, be-flask-route-lookup]
+  rules: [98-evidence-first, 99-tenant-isolation, 93-be-logging]
+  guard: {review-json: true}
+  style: reviewer
+claude-advisor:            # second opinion on one design decision
+  skills: [be-sa-devil, be-databases]
+  rules: [98-evidence-first, 99-tenant-isolation, 92-backend-discipline]
+  style: advisor
+# OpenCode has no Claude hooks: rules and style only; slp-verify and the Checker are the net.
+opencode-builder: {rules: [99-tenant-isolation, 92-backend-discipline, 93-be-logging, 50-python-style, 95-be-security-pentest-lessons], style: builder}
+opencode-checker: {rules: [98-evidence-first, 99-tenant-isolation, 95-be-security-pentest-lessons], style: reviewer}

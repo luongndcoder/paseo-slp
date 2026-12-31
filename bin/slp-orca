@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""slp-orca: start SLP peers as supervised Orca workers, and set up the bots (SOUL.md, harness).
+
+  slp-orca dispatch <profile> --worktree <path> --title <t> --spec-file <f> [--item N] [--run ID] [--from H] [--model M]
+  slp-orca soul <lead|supervisor>
+  slp-orca harness <lead|supervisor> [--apply]   the bot's own skills, rules, hooks, env and style; dry run without --apply
+  slp-orca profiles
+
+`worker-start --agent` only takes Orca's built-in agent ids, so a role harness has to be started in a terminal first
+(bin/slp-orca-agent) and then handed the Task with `worker-start --terminal`.
+Fix rounds go to the same worker: orca orchestration send --to dispatch:<id> ...
+Exit: 0 dispatched, 1 Orca refused or the peer never got ready, 2 usage error.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+_VENV_PY = Path.home() / ".claude" / "skills" / ".venv" / "bin" / "python3"
+if __name__ == "__main__" and _VENV_PY.is_file() and Path(sys.executable) != _VENV_PY:
+    os.execv(str(_VENV_PY), [str(_VENV_PY), *sys.argv])
+
+import yaml  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lib"))
+
+import slp_orca_harness as harness_lib  # noqa: E402
+
+LAUNCHER = ROOT / "bin" / "slp-orca-agent"
+READY_TIMEOUT_MS = 45_000
+START_TIMEOUT_MS = 45_000
+BOTS_DIR = Path(os.environ.get("SLP_BOTS_DIR", Path.home() / ".orca" / "bots"))
+
+
+class OrcaError(Exception):
+    pass
+
+
+def orca(*args: str) -> dict[str, Any]:
+    """Run one Orca command on this machine and return its `result`."""
+    cli = os.environ.get("ORCA_CLI_COMMAND", "orca")
+    proc = subprocess.run([cli, *args, "--environment", "local", "--json"], capture_output=True, text=True)
+    try:
+        reply = json.loads(proc.stdout)
+    except ValueError:
+        raise OrcaError(f"orca {args[0]} {args[1]}: {(proc.stderr or proc.stdout).strip()[:500]}") from None
+    if not reply.get("ok"):
+        raise OrcaError(f"orca {args[0]} {args[1]}: {json.dumps(reply.get('error'), ensure_ascii=False)}")
+    return reply["result"]
+
+
+def dispatch(args: argparse.Namespace) -> dict[str, Any]:
+    worktree = Path(args.worktree).expanduser().resolve()
+    spec = Path(args.spec_file).expanduser().resolve()
+    if not worktree.is_dir() or not spec.is_file():
+        raise SystemExit(f"slp-orca: worktree {worktree} or spec file {spec} does not exist")
+    peer = [str(LAUNCHER), args.profile, *(["--model", args.model] if args.model else [])]
+    # Preflight in this process: a harness error inside the terminal would only surface as a readiness timeout.
+    check = subprocess.run([*peer, "--print"], capture_output=True, text=True)
+    if check.returncode:
+        raise SystemExit(check.stderr.strip())
+
+    terminal = orca("terminal", "create", "--worktree", f"path:{worktree}", "--title", args.title,
+                    "--command", shlex.join(peer))["terminal"]["handle"]
+    where = f"terminal {terminal} was left open for inspection"
+    try:
+        wait = orca("terminal", "wait", "--terminal", terminal, "--for", "tui-idle",
+                    "--timeout-ms", str(READY_TIMEOUT_MS))["wait"]
+    except OrcaError as exc:
+        raise OrcaError(f"{args.profile} not ready: {exc}; {where}") from None
+    if not wait["satisfied"]:
+        reason = wait.get("blockedReason") or wait.get("status")
+        hint = " (the user must trust this repo once in Claude Code)" if reason == "agent-trust-workspace" else ""
+        raise OrcaError(f"{args.profile} not ready: {reason}{hint}; {where}")
+
+    start = ["orchestration", "worker-start", "--spec-file", str(spec), "--task-title", args.title,
+             "--terminal", terminal, "--timeout-ms", str(START_TIMEOUT_MS)]
+    for flag, value in (("--run", args.run), ("--item", args.item), ("--from", args.sender)):
+        if value:
+            start += [flag, str(value)]
+    try:
+        got = orca(*start)
+    except OrcaError as exc:
+        raise OrcaError(f"{exc}; {where}. Do not start a second peer before checking it") from None
+    return {"profile": args.profile, "terminal": terminal,
+            **{k: got.get(k) for k in ("dispatchId", "taskId", "runId", "state")}}
+
+
+def harness(bot: str, apply: bool) -> None:
+    home = BOTS_DIR / f"slp-{bot}"
+    if not (home / "bot.json").is_file():
+        raise SystemExit(f"slp-orca: no bot in {home}; create it in Orca first")
+    spec = harness_lib.spec(bot)
+    policy = yaml.safe_load((ROOT / "roles" / bot / "policy.yaml").read_text())
+    path = home / ".claude" / "settings.json"
+    current = json.loads(path.read_text()) if path.is_file() else {}
+    style = harness_lib.style(bot)
+    settings = {
+        "env": {str(k): str(v) for k, v in (policy.get("env") or {}).items()},
+        "skillOverrides": harness_lib.skill_overrides(bot),
+        "hooks": harness_lib.hooks(bot),
+        "outputStyle": yaml.safe_load(style.split("---")[1])["name"],
+    }
+    files = {".claude/settings.json": json.dumps({**current, **settings}, indent=2) + "\n",
+             f".claude/output-styles/{spec['style']}.md": style,
+             ".claude/rules/slp-shared.md": (ROOT / "orca" / "shared-rules.md").read_text()}
+    # Copies: Claude Code does not load a rule that links outside the bot's folder.
+    files |= {f".claude/rules/{name}": text for name, text in harness_lib.rules(bot).items()}
+    for name in spec["own"]:
+        text = (ROOT / "orca" / "bots" / "skills" / name / "SKILL.md").read_text()
+        files[f"skills/{name}/SKILL.md"] = text.replace("<SLP_ROOT>", str(ROOT))
+    for rel, text in files.items():
+        target = home / rel
+        state = "same" if target.is_file() and target.read_text() == text else "write"
+        print(f"{state}\t{target}")
+        if apply:
+            harness_lib.write(target, text)
+    # A personal skill beats a bot's skill of the same name, so the bot's copies get the slp- prefix.
+    renames = {name: f"slp-{name}" for name in spec["skills"] if harness_lib.needs_copy(name)}
+    for name, own_name in renames.items():
+        print(f"copy\t{home / 'skills' / own_name}")
+        if apply:
+            harness_lib.copy_skill(name, home / "skills" / own_name, renames)
+    for old in sorted((home / ".claude" / "rules").glob("*.md")):
+        if f".claude/rules/{old.name}" not in files:
+            print(f"stale\t{old} (not in this harness; delete it if it is not yours)")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    d = sub.add_parser("dispatch")
+    d.add_argument("profile")
+    d.add_argument("--worktree", required=True)
+    d.add_argument("--title", required=True)
+    d.add_argument("--spec-file", required=True)
+    d.add_argument("--item", type=int)
+    d.add_argument("--run")
+    d.add_argument("--from", dest="sender")
+    d.add_argument("--model")
+    s = sub.add_parser("soul")
+    s.add_argument("bot", choices=["lead", "supervisor"])
+    h = sub.add_parser("harness")
+    h.add_argument("bot", choices=["lead", "supervisor"])
+    h.add_argument("--apply", action="store_true")
+    sub.add_parser("profiles")
+    args = ap.parse_args()
+    if args.cmd == "soul":
+        soul = (ROOT / "orca" / "bots" / f"{args.bot}.md").read_text()
+        print(soul.replace("<SLP_ROOT>", str(ROOT)).rstrip())
+        return 0
+    if args.cmd == "harness":
+        try:
+            harness(args.bot, args.apply)
+        except (SystemExit, harness_lib.HarnessError) as exc:
+            print(exc, file=sys.stderr)
+            return 2
+        return 0
+    if args.cmd == "profiles":
+        for name, spec in yaml.safe_load((ROOT / "orca" / "profiles.yaml").read_text()).items():
+            print(f"{name}\t{spec['model']}\t{spec.get('effort', '-')}")
+        return 0
+    try:
+        print(json.dumps(dispatch(args)))
+    except OrcaError as exc:
+        print(f"slp-orca: {exc}", file=sys.stderr)
+        return 1
+    except SystemExit as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

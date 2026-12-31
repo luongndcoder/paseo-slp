@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""slp-orca-agent <profile> [--model M] [--print]: exec one SLP peer CLI with its role harness, inside an Orca terminal.
+
+Replaces what the Paseo daemon did per provider: role prompt, role settings, policy env and the shared rules that
+used to arrive through daemon.appendSystemPrompt. Fails closed (exit 2) when any harness piece is missing.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+_VENV_PY = Path.home() / ".claude" / "skills" / ".venv" / "bin" / "python3"
+if __name__ == "__main__" and _VENV_PY.is_file() and Path(sys.executable) != _VENV_PY:
+    os.execv(str(_VENV_PY), [str(_VENV_PY), *sys.argv])
+
+import yaml  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lib"))
+
+import slp_orca_harness as harness  # noqa: E402
+
+OPENCODE_AGENTS = Path.home() / ".config" / "opencode" / "agents"
+MOBIO_REPOS = Path.home() / "Documents" / "mobio"
+
+
+def load_profiles() -> dict[str, dict]:
+    return yaml.safe_load((ROOT / "orca" / "profiles.yaml").read_text())
+
+
+def is_mobio(cwd: Path) -> bool:
+    """A Mobio repo or an Orca worktree of one: the role's Mobio rules apply."""
+    got = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                         capture_output=True, text=True)
+    return got.returncode == 0 and MOBIO_REPOS in Path(got.stdout.strip()).parents
+
+
+def build(profile: str, model: str | None = None) -> tuple[list[str], dict[str, str]]:
+    """(argv, env additions) for a profile."""
+    profiles = load_profiles()
+    if profile not in profiles:
+        raise SystemExit(f"slp-orca-agent: unknown profile {profile!r}; known: {', '.join(profiles)}")
+    spec = profiles[profile]
+    role_dir = ROOT / "roles" / spec["role"]
+    policy = yaml.safe_load((role_dir / "policy.yaml").read_text())
+    env = {str(k): str(v) for k, v in (policy.get("env") or {}).items()}
+    model = model or spec["model"]
+    mobio = is_mobio(Path.cwd())
+    if policy["family"] == "claude":
+        settings, plugin = harness.claude_peer(spec["role"])
+        prompt = (role_dir / "role.md").read_text().replace("<SLP_ROOT>", str(ROOT))
+        prompt += "\n" + harness.peer_text(spec["role"], mobio)
+        argv = [str(ROOT / "bin" / "slp-claude"), "--slp-role-settings", str(settings), "--plugin-dir", str(plugin),
+                "--append-system-prompt", prompt, "--model", model, "--permission-mode", "bypassPermissions"]
+        if spec.get("effort"):
+            argv += ["--effort", spec["effort"]]
+        return argv, env
+    if policy["family"] == "opencode":
+        agent = policy["agent_name"]
+        if not (OPENCODE_AGENTS / f"{agent}.md").is_file():  # opencode would silently fall back to its default agent
+            raise SystemExit(f"slp-orca-agent: OpenCode agent {agent} is not installed in {OPENCODE_AGENTS}")
+        env |= harness.opencode_env(spec["role"], mobio)
+        # OpenCode 2.x dropped --agent/--model from the full TUI; `mini` is the interactive UI that still takes them.
+        return ["opencode", "mini", "--agent", agent, "--model", model], env
+    raise SystemExit(f"slp-orca-agent: family {policy['family']} is not supported on Orca")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("profile")
+    ap.add_argument("--model", help="override the profile's model (probes)")
+    ap.add_argument("--print", action="store_true", help="print the command instead of running it")
+    args = ap.parse_args()
+    try:
+        argv, env = build(args.profile, args.model)
+    except (SystemExit, harness.HarnessError) as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(2)
+    if args.print:
+        print(" ".join([*(f"{k}={shlex.quote(v)}" for k, v in env.items()), shlex.join(argv)]))
+        return
+    os.environ.update(env)
+    os.execvp(argv[0], argv)
+
+
+if __name__ == "__main__":
+    main()

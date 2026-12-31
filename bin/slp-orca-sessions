@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""slp-orca-sessions: list old Paseo sessions that still have history, and open one in Orca.
+
+  slp-orca-sessions list [text] [--all]   newest first; --all adds peers (builders, checkers) and probes
+  slp-orca-sessions open <id-prefix>      open it in a new Orca terminal, in its own folder
+
+Claude sessions open as a fork, so the original stays usable in Paseo. OpenCode sessions open in place: close them in
+Paseo first. Only Claude and OpenCode sessions whose folder still exists are listed. Stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shlex
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+HOME = Path.home()
+PASEO_AGENTS = HOME / ".paseo" / "agents"
+CLAUDE_PROJECTS = HOME / ".claude" / "projects"
+OPENCODE_DB = HOME / ".local" / "share" / "opencode" / "opencode.db"
+USER_FACING = {"claude", "be-claude-worker", "slp-lead", "slp-supervisor", "opencode"}
+
+
+def opencode_ids() -> set[str]:
+    if not OPENCODE_DB.is_file():
+        return set()
+    with sqlite3.connect(f"file:{OPENCODE_DB}?mode=ro", uri=True) as db:
+        return {row[0] for row in db.execute("select id from session")}
+
+
+def sessions(everything: bool = False) -> list[dict[str, Any]]:
+    claude = {p.stem for p in CLAUDE_PROJECTS.glob("*/*.jsonl")}
+    opencode = opencode_ids()
+    found = []
+    for path in PASEO_AGENTS.glob("*/*.json"):
+        agent = json.loads(path.read_text())
+        saved = agent.get("persistence") or {}
+        ids = [i for i in (saved.get("nativeHandle"), saved.get("sessionId")) if i]
+        sid = next((i for i in ids if i in claude or i in opencode), None)
+        if not sid or not Path(agent["cwd"]).is_dir() or not (everything or agent["provider"] in USER_FACING):
+            continue
+        found.append({"id": sid, "kind": "claude" if sid in claude else "opencode", "provider": agent["provider"],
+                      "cwd": agent["cwd"], "updated": agent["updatedAt"][:10],
+                      "title": " ".join((agent.get("title") or "").split())})
+    return sorted(found, key=lambda s: s["updated"], reverse=True)
+
+
+def orca(*args: str) -> dict[str, Any]:
+    cli = os.environ.get("ORCA_CLI_COMMAND", "orca")
+    proc = subprocess.run([cli, *args, "--environment", "local", "--json"], capture_output=True, text=True)
+    try:
+        return json.loads(proc.stdout)
+    except ValueError:
+        return {"ok": False, "error": (proc.stderr or proc.stdout).strip()[:500]}
+
+
+def open_session(session: dict[str, Any]) -> str:
+    cwd = session["cwd"]
+    selector = f"path:{cwd}"
+    if not orca("worktree", "show", "--worktree", selector).get("ok"):  # Orca only opens terminals in known projects
+        is_git = (Path(cwd) / ".git").exists()
+        added = orca("repo", "add", "--path", cwd, "--kind", "git" if is_git else "folder")
+        if not added.get("ok"):
+            raise SystemExit(f"cannot add {cwd} to Orca: {added.get('error')}")
+    if session["kind"] == "claude":
+        command = ["claude", "--resume", session["id"], "--fork-session"]
+    else:
+        command = ["opencode", "--session", session["id"]]
+    made = orca("terminal", "create", "--worktree", selector, "--title", session["title"][:40] or session["id"][:12],
+                "--command", shlex.join(command))
+    if not made.get("ok"):
+        raise SystemExit(f"cannot open a terminal in {cwd}: {made.get('error')}")
+    return made["result"]["terminal"]["handle"]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    ls = sub.add_parser("list")
+    ls.add_argument("text", nargs="?", default="")
+    ls.add_argument("--all", action="store_true")
+    op = sub.add_parser("open")
+    op.add_argument("id")
+    args = ap.parse_args()
+    if args.cmd == "list":
+        for s in sessions(args.all):
+            line = f"{s['updated']}  {s['id'][:16]:16}  {s['provider']:16}  {s['cwd'].replace(str(HOME), '~')}  {s['title'][:70]}"
+            if args.text.lower() in line.lower():
+                print(line)
+        return 0
+    hits = [s for s in sessions(True) if s["id"].startswith(args.id)]
+    if len(hits) != 1:
+        print(f"{len(hits)} sessions match {args.id!r}", file=sys.stderr)
+        return 2
+    print(open_session(hits[0]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
